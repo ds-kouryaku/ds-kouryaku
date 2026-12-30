@@ -1,0 +1,75 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>発見イベント確認ツール｜あっぷるそーす めざせ！！宇宙英雄｜Disc Station Windows版 13号</title><link rel="stylesheet" href="style.css"><script defer src="guide.js"></script><script defer src="map.js"></script></head><body><main class="analysis" id="top"><header><a href="index.html">あっぷるそーす めざせ！！宇宙英雄</a><nav><a href="index.html">攻略トップ</a><a href="guide.html">シナリオ進行</a><a href="events.html">発見イベント</a><a href="quiz.html">宇宙クイズ</a><a href="battle.html">怪獣撃滅戦</a><a href="ending.html">エンディング・ランク</a><span aria-current="page">発見イベント確認ツール</span><a href="other.html">その他</a></nav></header><h1>発見イベント確認ツール</h1><p>Cheat Engine で次の Lua スクリプトを実行すると、プレイ中に新しく見つけたイベントの番号や、まだ見つけていない番号を確認できます。</p>
+<h2>使い方</h2>
+<ol><li>ゲームを起動し、Cheat Engine のプロセス一覧から <code>hero.exe</code> を選びます。</li>
+<li>下の「全文をコピー」を押します。</li>
+<li>Cheat Engine の「Memory View」から「Tools」→「Lua Engine」を開き、入力欄に貼り付けて「Execute」を押します。</li>
+<li>ゲームに戻ってイベントを探します。初めて発見したときは、Lua Engine に <code>NEW event 85 (+1)</code> のように番号と経験値が表示されます。</li></ol>
+<p><code>Found</code> は発見数、<code>Missing</code> は未発見の番号です。気になる番号を<a href="events.html">発見イベント一覧</a>で検索すると、場所と発生条件を確認できます。</p>
+<p>現在の状況をもう一度表示するには <code>HERO_status()</code>、確認を終えるには <code>HERO_stop()</code> を入力欄で実行してください。</p>
+<h2>Lua スクリプト</h2>
+<div class="copybar"><button type="button" id="copyLua">全文をコピー</button><a href="HERO_event_monitor.lua" download>Lua ファイルを保存</a><span role="status" id="copyMsg"></span></div>
+<pre id="sourceLua" tabindex="0" aria-label="Lua スクリプト全文">-- HERO event monitor for Cheat Engine Lua Engine.
+-- Read-only: no changes to game memory or executable.
+-- Open hero.exe in Cheat Engine before executing this script.
+-- Stop with: HERO_stop()
+local points = {0,1,1,2,2,2,4,5,3,3,1,2,3,1,1,1,1,1,1,3,1,1,2,1,1,1,1,1,2,3,1,1,2,1,1,1,1,1,2,2,4,1,2,1,2,2,1,3,2,2,1,1,1,1,3,2,1,1,1,1,1,1,1,2,3,1,1,1,1,2,1,1,1,3,4,1,1,1,3,2,1,5,1,2,1,1,2,1,1,1,1,2,1,1,2,1,1,1,1,1,2}
+if HERO_stop then HERO_stop() end
+local base = getAddressSafe(&quot;hero.exe&quot;)
+if not base then error(&quot;Open hero.exe in Cheat Engine first.&quot;) end
+local function u32(x) return x % 4294967296 end
+local function snapshot()
+  local a = {}
+  for i=0,3 do
+    local v=readInteger(base+0x44C70+4*i)
+    if v==nil then return nil end
+    a[i+1]=u32(v)
+  end
+  local total=readInteger(base+0x783B4)
+  local count=readInteger(base+0x783D8)
+  if total==nil or count==nil then return nil end
+  return {words=a,total=total,count=count}
+end
+local function has(s,n)
+  return math.floor(s.words[math.floor(n/32)+1]/2^(n%32))%2==1
+end
+local function summary(s)
+  local missing,found,score={},0,0
+  for n=1,100 do
+    if has(s,n) then found=found+1; score=score+points[n+1]
+    else missing[#missing+1]=tostring(n) end
+  end
+  print(string.format(&quot;Found: %d/100 | Event points: %d/160 | Game total: %d | Game count: %d&quot;,found,score,s.total,s.count))
+  print(&quot;Missing: &quot;..table.concat(missing,&quot;, &quot;))
+  if found~=s.count then print(&quot;Note: bit count differs from game count (transient state, reset, or other cause).&quot;) end
+end
+local prev=snapshot()
+if not prev then error(&quot;Cannot read game memory.&quot;) end
+summary(prev)
+local timer=createTimer(nil,false)
+timer.Interval=200
+timer.OnTimer=function()
+  local ok,s=pcall(snapshot)
+  if not ok or not s then timer.Enabled=false; print(&quot;HERO monitor: read failed; stopped.&quot;); return end
+  local changed=false
+  local reset=false
+  for n=1,100 do if has(prev,n) and not has(s,n) then reset=true; break end end
+  if reset then print(&quot;Event flags cleared or changed: baseline reset.&quot;); changed=true
+  else
+    for n=1,100 do
+      if has(s,n) and not has(prev,n) then
+        print(string.format(&quot;[%s] NEW event %d (+%d)&quot;,os.date(&quot;%H:%M:%S&quot;),n,points[n+1])); changed=true
+      end
+    end
+  end
+  if changed or s.total~=prev.total or s.count~=prev.count then summary(s) end
+  prev=s
+end
+function HERO_stop()
+  if timer then timer.Enabled=false; timer.destroy(); timer=nil end
+end
+function HERO_status()
+  local s=snapshot(); if s then summary(s) end
+end
+timer.Enabled=true
+print(&quot;HERO monitor started. HERO_status() / HERO_stop()&quot;)
+</pre><script src="copy.js"></script><footer><a href="index.html">攻略トップ</a><a href="#top">ページ上部へ ↑</a></footer></main></body></html>
